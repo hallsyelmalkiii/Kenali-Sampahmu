@@ -1,0 +1,1063 @@
+﻿<!DOCTYPE html>
+<html lang="id">
+<head>
+    <base target="_self">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KenaliSampahmu - Pengenal & Pengolah Sampah</title>
+    <meta name="description" content="Kenali jenis sampah dan dapatkan cara pengolahan kreatif agar sampah tidak berakhir di TPA.">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
+    <style>
+        :root {
+            --primary: #10b981;
+            --primary-dark: #059669;
+            --secondary: #f59e0b;
+            --accent: #3b82f6;
+        }
+        body { font-family: 'Inter', sans-serif; }
+        #camera-feed { object-fit: cover; }
+        .scan-glow { box-shadow: 0 0 30px rgba(16, 185, 129, 0.3); }
+        .result-enter { animation: slideUp 0.4s ease-out; }
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(30px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes pulse-dot {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 1; }
+        }
+        .pulse-dot { animation: pulse-dot 1.2s infinite; }
+        .scanline {
+            position: absolute;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, transparent, var(--primary), transparent);
+            animation: scanMove 2s linear infinite;
+        }
+        @keyframes scanMove {
+            0% { top: 0; }
+            100% { top: 100%; }
+        }
+        @media (max-width: 640px) {
+            .camera-box { max-height: 380px; }
+        }
+    </style>
+</head>
+<body class="bg-black text-gray-100">
+    <div id="bg-pola" class="fixed inset-0 -z-10 overflow-hidden pointer-events-none" aria-hidden="true"></div>
+
+<!-- ======= HEADER ======= -->
+<header class="bg-black/80 backdrop-blur border-b border-emerald-900 sticky top-0 z-40">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex items-center justify-between h-16">
+            <div class="flex items-center gap-2">
+                <i class="fas fa-leaf text-emerald-500 text-2xl"></i>
+                <span class="text-xl font-bold text-white">Kenali<span class="text-emerald-500">Sampahmu</span></span>
+            </div>
+            <nav>
+                <ul id="nav-list" class="flex items-center gap-1 sm:gap-4"></ul>
+            </nav>
+        </div>
+    </div>
+</header>
+
+<!-- ======= MAIN ======= -->
+<main class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
+
+    <!-- Peringatan mode demo (muncul hanya jika model belum dimuat di server) -->
+    <div id="demo-banner" class="hidden max-w-lg mx-auto mb-6 bg-amber-50 border border-amber-200 text-amber-800 text-sm rounded-xl px-4 py-3">
+        <i class="fas fa-exclamation-triangle mr-1"></i>
+        Mode demo: model belum dimuat di server, jadi hasil deteksi masih acak.
+    </div>
+
+    <!-- Hero -->
+    <section id="scan" class="text-center mb-12">
+        <h1 class="text-3xl sm:text-4xl font-extrabold text-white leading-tight">Kenali & Olah Sampahmu</h1>
+        <p class="mt-3 text-gray-300 max-w-xl mx-auto text-sm sm:text-base">Ambil foto sampah dengan kameramu, ketahui kategori dan cara mengolahnya agar tidak hanya menjadi sampah.</p>
+    </section>
+
+    <!-- Camera Card -->
+    <div class="max-w-lg mx-auto bg-white rounded-2xl shadow-lg overflow-hidden mb-10 scan-glow border border-emerald-100">
+        <div class="relative bg-black camera-box" style="min-height:300px;">
+            <video id="camera-feed" autoplay playsinline muted class="w-full h-64 sm:h-80 object-cover"></video>
+            <div id="camera-placeholder" class="absolute inset-0 flex flex-col items-center justify-center text-white">
+                <i class="fas fa-camera text-5xl mb-3 opacity-70"></i>
+                <p class="text-sm opacity-70">Kamera belum aktif</p>
+            </div>
+            <div id="scanline-overlay" class="absolute inset-0 pointer-events-none hidden">
+                <div class="scanline"></div>
+            </div>
+
+            </div>
+        </div>
+        <div class="p-5 flex flex-wrap items-center justify-center gap-3">
+            <button id="btn-camera" class="bg-emerald-500 hover:bg-emerald-600 text-white font-semibold px-6 py-2.5 rounded-full transition flex items-center gap-2 shadow-md disabled:opacity-40 disabled:cursor-not-allowed">
+                <i id="btn-camera-icon" class="fas fa-camera-retro"></i> <span id="btn-camera-text">Ambil Foto</span> 
+            </button>
+            <button id="btn-upload" class="bg-white border border-emerald-500 text-emerald-600 hover:bg-emerald-50 font-semibold px-6 py-2.5 rounded-full transition flex items-center gap-2">
+                <i class="fas fa-image"></i> Pilih dari Galeri
+            </button>
+            <input type="file" id="file-input" accept="image/*" class="hidden">
+        </div>
+        <div id="capture-status" class="px-5 pb-4 text-center text-sm text-gray-500 min-h-[24px]">
+            <i class="fas fa-info-circle mr-1"></i> Scan sampahmu
+        </div>
+    </div>
+
+    <!-- Result Section -->
+    <div id="result-section" class="hidden result-enter mb-12">
+        <div class="bg-black rounded-2xl shadow-lg overflow-hidden border border-emerald-900">
+            <div class="bg-gradient-to-r from-emerald-500 to-emerald-600 px-5 py-4">
+                <h2 class="text-white font-bold text-lg flex items-center gap-2">
+                    <i class="fas fa-search"></i> Hasil Identifikasi
+                </h2>
+            </div>
+            <div class="p-5 sm:p-6">
+                <div id="result-content"></div>
+                <div id="result-processing" class="mt-5"></div>
+                <div class="mt-6 text-center">
+                    <button id="btn-rescan" class="bg-emerald-500 hover:bg-emerald-600 text-white px-5 py-2 rounded-full text-sm font-semibold transition">
+                        <i class="fas fa-redo mr-1"></i> Scan Lagi
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Kenapa kurangi sampah -->
+<section id="kenapa" class="mb-12 scroll-mt-20">
+    <h2 class="text-2xl font-bold text-white mb-2 flex items-center gap-2">
+        <i class="fas fa-globe-asia text-emerald-500"></i> Kenapa Kita Harus Mengurangi Sampah?
+    </h2>
+    <p class="text-gray-400 text-sm mb-6 max-w-2xl">
+        Sampah tidak hilang setelah dibuang. Ia berpindah ke tempat lain, dan dampaknya kembali kepada kita.
+    </p>
+
+    <!-- Angka kunci -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-2">
+        <div class="bg-gray-900/80 border border-emerald-900 rounded-xl p-5 text-center">
+            <p class="text-3xl sm:text-4xl font-extrabold text-emerald-400">±90%</p>
+            <p class="text-xs sm:text-sm text-gray-300 mt-2">sampah di ITB Kampus Jatinangor adalah sampah plastik</p>
+        </div>
+        <div class="bg-gray-900/80 border border-emerald-900 rounded-xl p-5 text-center">
+            <p class="text-3xl sm:text-4xl font-extrabold text-emerald-400">±10%</p>
+            <p class="text-xs sm:text-sm text-gray-300 mt-2">adalah sampah organik dan sisa makanan</p>
+        </div>
+        <div class="bg-gray-900/80 border border-emerald-900 rounded-xl p-5 text-center">
+            <p class="text-3xl sm:text-4xl font-extrabold text-emerald-400">±800kg</p>
+            <p class="text-xs sm:text-sm text-gray-300 mt-2">sampah diangkut setiap harinya</p>
+        </div>
+    </div>
+    <p class="text-xs text-gray-500 mb-8">Data IPST Institut Teknologi Bandung kampus Jatinangor bulan Januari hingga Oktober 2026.</p>
+
+    <!-- Alasan (terkait TPB/SDGs) -->
+    <h3 class="text-xl font-bold text-white mb-2 flex items-center gap-2">
+        <i class="fas fa-bullseye text-emerald-500"></i> Terkait Tujuan Pembangunan Berkelanjutan (TPB/SDGs)
+    </h3>
+    <p class="text-gray-400 text-sm mb-4 max-w-2xl">
+        Pengurangan dan pemilahan sampah di ITB Kampus Jatinangor menyentuh tujuh dari 17 tujuan pembangunan berkelanjutan yang disepakati dunia.
+    </p>
+    <div data-sdg="3,4,11,12,13,14,15" class="flex flex-wrap gap-2 mb-6"></div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-10">
+
+        <article class="bg-gray-900/80 border border-gray-800 rounded-xl p-5 flex flex-col">
+            <div data-sdg="11" class="flex gap-2 mb-3"></div>
+            <h3 class="font-semibold text-white mb-1">Kampus Lebih Bersih dan Nyaman</h3>
+            <p class="text-sm text-gray-300">Pemilahan sampah sejak dari sumber meringankan beban petugas IPST, yang saat ini masih harus memilah ulang sampah yang tercampur. Dengan begitu lingkungan kampus menjadi lebih bersih dan nyaman.</p>
+            <p class="mt-auto pt-3 text-xs text-emerald-300/90"><strong>Target 11.6:</strong> mengurangi dampak lingkungan kota, termasuk pengelolaan sampah kota.</p>
+        </article>
+
+        <article class="bg-gray-900/80 border border-gray-800 rounded-xl p-5 flex flex-col">
+            <div data-sdg="3" class="flex gap-2 mb-3"></div>
+            <h3 class="font-semibold text-white mb-1">Kampus Lebih Sehat</h3>
+            <p class="text-sm text-gray-300">Sampah campuran yang menumpuk menimbulkan bau dan mengganggu kenyamanan. Sampah yang terpilah dengan benar membuat bau berkurang dan kampus menjadi lebih sehat bagi seluruh warganya.</p>
+            <p class="mt-auto pt-3 text-xs text-emerald-300/90"><strong>Target 3.9:</strong> mengurangi secara signifikan kematian dan penyakit akibat bahan kimia berbahaya serta pencemaran udara, air, dan tanah.</p>
+        </article>
+
+        <article class="bg-gray-900/80 border border-gray-800 rounded-xl p-5 flex flex-col">
+            <div data-sdg="12" class="flex gap-2 mb-3"></div>
+            <h3 class="font-semibold text-white mb-1">Kurangi Sampah Sejak dari Sumber</h3>
+            <p class="text-sm text-gray-300">Sisa makanan dipilah sejak awal supaya tidak berakhir di TPA, dan mengurangi plastik sekali pakai membuat sampah anorganik ikut berkurang. Kebiasaan ini mendorong warga kampus untuk lebih bertanggung jawab.</p>
+            <p class="mt-auto pt-3 text-xs text-emerald-300/90"><strong>Target 12.5:</strong> mengurangi timbulan sampah secara signifikan lewat pencegahan, pengurangan, daur ulang, dan penggunaan ulang pada 2030.</p>
+        </article>
+
+        <article class="bg-gray-900/80 border border-gray-800 rounded-xl p-5 flex flex-col">
+            <div data-sdg="13,15" class="flex gap-2 mb-3"></div>
+            <h3 class="font-semibold text-white mb-1">Sisa Makanan Jadi Kompos</h3>
+            <p class="text-sm text-gray-300">Sisa makanan yang sudah terpilah bisa diolah menjadi kompos untuk kebun kampus. Sampah organik yang membusuk menghasilkan gas metana; dengan dikomposkan, emisi itu berkurang dan tanah kampus menjadi lebih subur.</p>
+            <p class="mt-auto pt-3 text-xs text-emerald-300/90"><strong>Tujuan 13:</strong> bertindak segera menangani perubahan iklim dan dampaknya. <strong>Tujuan 15:</strong> melindungi, memulihkan, dan mendorong pemanfaatan ekosistem daratan secara berkelanjutan, termasuk menghentikan degradasi lahan.</p>
+        </article>
+
+        <article class="bg-gray-900/80 border border-gray-800 rounded-xl p-5 flex flex-col">
+            <div data-sdg="14" class="flex gap-2 mb-3"></div>
+            <h3 class="font-semibold text-white mb-1">Kurangi Pencemaran dari Plastik</h3>
+            <p class="text-sm text-gray-300">Mengurangi plastik sekali pakai menurunkan risiko pencemaran lingkungan, termasuk plastik yang berpotensi terbawa ke sungai dan laut.</p>
+            <p class="mt-auto pt-3 text-xs text-emerald-300/90"><strong>Target 14.1</strong> mencegah dan secara signifikan mengurangi pencemaran laut, terutama dari kegiatan di darat, termasuk sampah laut.</p>
+        </article>
+
+        <article class="bg-gray-900/80 border border-gray-800 rounded-xl p-5 flex flex-col">
+            <div data-sdg="12,4" class="flex gap-2 mb-3"></div>
+            <h3 class="font-semibold text-white mb-1">Menumbuhkan Kesadaran Warga Kampus</h3>
+            <p class="text-sm text-gray-300">Kebiasaan memilah dan mengurangi sampah menumbuhkan kesadaran dan kebiasaan berkelanjutan warga kampus. Dengan begitu ITB Jatinangor dapat menjadi contoh lingkungan kampus yang menerapkan prinsip keberlanjutan.</p>
+            <p class="mt-auto pt-3 text-xs text-emerald-300/90"><strong>Target 12.8:</strong> memastikan semua orang memiliki informasi dan kesadaran tentang gaya hidup berkelanjutan. <strong>Target 4.7:</strong> memastikan peserta didik memperoleh pengetahuan dan keterampilan untuk mendukung pembangunan berkelanjutan, termasuk gaya hidup berkelanjutan.</p>
+        </article>
+
+    </div>
+
+    <!-- Apa yang bisa dilakukan -->
+    <h3 class="text-xl font-bold text-white mb-4 flex items-center gap-2">
+        <i class="fas fa-recycle text-emerald-500"></i> Apa yang Bisa Kita Lakukan?
+    </h3>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <div class="bg-emerald-950/60 border border-emerald-900 rounded-xl p-4">
+            <p class="font-semibold text-emerald-300 mb-1">1. Kurangi</p>
+            <p class="text-sm text-gray-300">Bawa tas belanja,tempat makan dan botol minum sendiri, hindari kemasan sekali pakai.</p>
+        </div>
+        <div class="bg-emerald-950/60 border border-emerald-900 rounded-xl p-4">
+            <p class="font-semibold text-emerald-300 mb-1">2. Habiskan Makanan</p>
+            <p class="text-sm text-gray-300">Ambil secukupnya dan simpan sisa makanan dengan benar agar tidak terbuang.</p>
+        </div>
+        <div class="bg-emerald-950/60 border border-emerald-900 rounded-xl p-4">
+            <p class="font-semibold text-emerald-300 mb-1">3. Pilah Sebelum Dibuang</p>
+            <p class="text-sm text-gray-300">Pisahkan organik, daur ulang, dan residu. Gunakan scanner di atas jika ragu.</p>
+        </div>
+        <div class="bg-emerald-950/60 border border-emerald-900 rounded-xl p-4">
+            <p class="font-semibold text-emerald-300 mb-1">4. Olah &amp; Manfaatkan</p>
+            <p class="text-sm text-gray-300">Manfaatkan sampah organik menjadi kompos dan maksimalkan penggunaan kembali.</p>
+        </div>
+    </div>
+
+    <div class="text-center mb-8">
+        <a href="#scan" class="inline-flex items-center gap-2 bg-emerald-500 hover:bg-emerald-600 text-white font-semibold px-6 py-2.5 rounded-full transition shadow-md">
+            <i class="fas fa-camera-retro"></i> Mulai Kenali Sampahmu
+        </a>
+    </div>
+
+    <p class="text-xs text-gray-500 leading-relaxed">
+        Sumber:
+        <a class="underline hover:text-emerald-400" href="https://data.goodstats.id/statistic/komposisi-sampah-nasional-2025-didominasi-sisa-makanan-pgp9R" target="_blank" rel="noopener">GoodStats (SIPSN 2025)</a>,
+        <a class="underline hover:text-emerald-400" href="https://lestari.kompas.com/read/2026/02/26/150034186/perlu-strategi-terpadu-atasi-65-persen-sampah-nasional-yang-belum-terkelola" target="_blank" rel="noopener">Kompas</a>,
+        <a class="underline hover:text-emerald-400" href="https://www.cgs.umd.edu/sites/default/files/2025-09/Report_Municipal%20Solid%20Waste%20in%20Indonesia%20%283%29.pdf" target="_blank" rel="noopener">Univ. of Maryland</a>,
+        <a class="underline hover:text-emerald-400" href="https://lasvegassun.com/news/2026/jul/26/as-indonesia-cuts-methane-emissions-life-atop-a-mo/" target="_blank" rel="noopener">Associated Press</a>,
+        <a class="underline hover:text-emerald-400" href="https://www.undp.org/indonesia/blog/sailing-towards-sustainable-future-undps-endeavor-marine-debris-management" target="_blank" rel="noopener">UNDP</a>,
+        <a class="underline hover:text-emerald-400" href="https://tirto.id/hati-hati-sampah-makanan-lebaran-berdampak-buruk-ke-lingkungan-hs5p" target="_blank" rel="noopener">Tirto (UNEP)</a>.
+        <br>Ikon TPB/SDGs: Â© Perserikatan Bangsa-Bangsa, digunakan untuk tujuan informatif nonkomersial sesuai
+        <a class="underline hover:text-emerald-400" href="https://www.un.org/sustainabledevelopment/news/communications-material/" target="_blank" rel="noopener">pedoman penggunaan logo dan ikon SDG</a>.
+        Teks target:
+        <a class="underline hover:text-emerald-400" href="https://sdgs.un.org/goals" target="_blank" rel="noopener">sdgs.un.org</a>.
+    </p>
+</section>
+</main>
+
+<!-- ======= FOOTER ======= -->
+<footer class="bg-gray-800 text-gray-300 py-8">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 text-center text-sm">
+        <div class="flex items-center justify-center gap-2 mb-2">
+            <i class="fas fa-leaf text-emerald-400"></i>
+            <span class="font-semibold text-white">KenaliSampahmu</span>
+        </div>
+        <p>Kelompok 10 K-20 WI1103 Institut Teknologi Bandung.</p>
+    </div>
+</footer>
+
+<!-- ======= SCRIPT ======= -->
+<script>
+(function() {
+    'use strict';
+
+    // ===================== KONFIGURASI =====================
+    // Kosongkan jika HTML ini dilayani oleh backend yang sama (app.py).
+    // Jika HTML dipasang di hosting terpisah (Netlify dsb.), isi dengan alamat backend,
+    // contoh: 'https://namamu-pengenal-sampah.hf.space'
+    const API_BASE = '';
+
+    // Pemetaan label model (folder dataset) -> id kategori di wasteDatabase
+    const LABEL_TO_ID = {
+        plastic: 'plastik',
+        paper: 'kertas',
+        cardboard: 'kertas',
+        glass: 'kaca',
+        metal: 'logam',
+        trash: 'residu',
+        biological: 'organik',
+        battery: 'baterai',
+        clothes: 'pakaian',
+    };
+
+    // ===================== DATA LAYER =====================
+
+    // Informasi kategori + cara pengolahan (dicocokkan dengan hasil model)
+    const wasteDatabase = [
+        {
+            id: 'organik', category: 'Sampah Organik', icon: 'fa-apple-alt', color: 'emerald',
+            description: 'Sampah yang berasal dari sisa makhluk hidup dan mudah membusuk.',
+            karakteristik: [
+                'Mudah membusuk dan berbau jika dibiarkan.',
+                'Berasal dari sisa makanan, kulit buah, sayur, daun, dan ranting.',
+                'Dapat terurai secara alami dalam hitungan hari hingga minggu.'
+            ],
+            klasifikasi: [
+                { label: 'Organik', tone: 'green' },
+                { label: 'Dapat dikomposkan', tone: 'blue' },
+                { label: 'Mudah membusuk', tone: 'orange' }
+            ],
+            dampak: [
+                'Menimbulkan bau dan mengundang lalat serta tikus.',
+                'Membusuk di TPA dan menghasilkan gas metana, salah satu gas rumah kaca.',
+                'Menyumbang porsi besar dari total volume sampah rumah tangga.'
+            ],
+            penanganan: [
+                'Pisahkan dari sampah anorganik sejak awal.',
+                'Tiriskan cairan yang berlebih.',
+                'Simpan dalam wadah tertutup dan olah dalam 1-2 hari.',
+                'Jangan campur dengan plastik atau kemasan.'
+            ],
+            pengolahan: [
+                'Pemilahan dan pencacahan.',
+                'Pengomposan atau pemberian ke maggot.',
+                'Pematangan, lalu dipakai sebagai pupuk.'
+            ],
+            processing: [
+                { title: 'Kompos', tutorial: 'https://youtu.be/0qfGNQ499JA', steps: 'Rubah sampah organik menjadi kompos yang bermanfaat bagi lingkungan dengan ember.' },
+                { title: 'Budidaya Maggot', tutorial: 'https://journal.ipb.ac.id/JIPI/article/download/45390/27009/', steps: 'Sampah organik bisa jadi pakan maggot (larva lalat) yang memiliki banyak manfaat dari segi ekonomi maupun lingkungan' },
+                { title: 'Bioetanol', tutorial: 'https://industria.ub.ac.id/index.php/industri/article/view/346', steps: 'bahan bakar nabati yang dihasilkan melalui fermentasi gula menggunakan mikroorganisme. Limbah makanan yang mengandung karbohidrat dan gula dapat menjadi bahan bakunya setelah melalui proses pengolahan.' }
+            ],
+            tips: 'Hindari memasukkan daging, tulang, dan makanan berminyak dalam jumlah besar ke komposter rumah tangga karena menimbulkan bau dan mengundang hama. Sampah organik yang tercampur plastik tidak bisa dikomposkan.'
+        },
+        {
+            id: 'plastik', category: 'Sampah Plastik', icon: 'fa-trash', color: 'blue',
+            description: 'Sampah dari bahan polimer sintetis yang sulit terurai secara alami.',
+            karakteristik: [
+                'Ringan, kuat, dan tahan air.',
+                'Sangat lama terurai, bisa mencapai ratusan tahun.',
+                'Terdiri dari banyak jenis, ditandai kode segitiga angka 1-7.'
+            ],
+            klasifikasi: [
+                { label: 'Anorganik', tone: 'green' },
+                { label: 'Sebagian dapat didaur ulang', tone: 'blue' },
+                { label: 'Sulit terurai', tone: 'orange' }
+            ],
+            dampak: [
+                'Menumpuk di TPA dan lingkungan sekitar.',
+                'Terbawa ke sungai dan laut sehingga membahayakan hewan.',
+                'Terpecah menjadi mikroplastik yang sulit dibersihkan.'
+            ],
+            penanganan: [
+                'Kosongkan dan bilas hingga bersih.',
+                'Keringkan, lalu lepas tutup atau label jika memungkinkan.',
+                'Pisahkan menurut jenis plastiknya.',
+                'Setorkan ke bank sampah atau pengepul.'
+            ],
+            pengolahan: [
+                'Pengumpulan dan pemilahan menurut jenis.',
+                'Pencucian dan pencacahan menjadi serpihan.',
+                'Peleburan dan pencetakan menjadi produk baru.'
+            ],
+            processing: [
+                { title: 'Ecobrick', tutorial: 'https://www.youtube.com/watch?v=LUa02eaDPdU', steps: 'Potong plastik kecil-kecil, padatkan ke dalam botol plastik hingga keras. Ecobrick bisa jadi furnitur atau bahan bangunan alternatif.' },
+                { title: 'Kreasi Tas / Dompet', tutorial: 'https://www.youtube.com/watch?v=kp8qPsQYNhU', steps: 'Bungkus kopi/sachet bisa dijahit menjadi tas atau dompet unik. Setrika dulu agar rapi.' },
+                { title: 'Pot Gantung', tutorial: 'https://www.youtube.com/watch?v=zBrdnRSxGv0', steps: 'Botol plastik 1,5L dipotong miring, beri lubang tali, cat, dan jadikan pot gantung.' }
+            ],
+            tips: 'Jangan membakar plastik karena asapnya mengandung zat berbahaya. Plastik berminyak atau berlapis (seperti sachet) lebih sulit didaur ulang, jadi kurangi pemakaiannya.'
+        },
+        {
+            id: 'kertas', category: 'Sampah Kertas & Kardus', icon: 'fa-newspaper', color: 'yellow',
+            description: 'Limbah dari serat selulosa yang dapat didaur ulang beberapa kali.',
+            karakteristik: [
+                'Terbuat dari serat selulosa, umumnya dari kayu.',
+                'Mudah rusak jika basah atau berminyak.',
+                'Dapat didaur ulang beberapa kali, meski kualitas seratnya menurun.'
+            ],
+            klasifikasi: [
+                { label: 'Anorganik', tone: 'green' },
+                { label: 'Dapat didaur ulang', tone: 'blue' },
+                { label: 'Jaga tetap kering', tone: 'orange' }
+            ],
+            dampak: [
+                'Produksi dari serat baru membutuhkan banyak pohon, air, dan energi.',
+                'Kertas yang membusuk di TPA dapat menghasilkan gas metana.',
+                'Kertas basah atau berminyak sulit didaur ulang dan akhirnya terbuang.'
+            ],
+            penanganan: [
+                'Jaga tetap kering dan bersih.',
+                'Pisahkan kertas bersih dari yang berminyak atau terkena makanan.',
+                'Lipat atau pipihkan kardus agar hemat tempat.',
+                'Lepas selotip atau staples yang mudah dilepas.'
+            ],
+            pengolahan: [
+                'Pengumpulan dan pemilahan.',
+                'Pelarutan serat dengan air (pulping) dan penyaringan kotoran.',
+                'Pencetakan menjadi kertas atau kardus baru.'
+            ],
+            processing: [
+                { title: 'Daur Ulang Kertas', tutorial: 'https://www.youtube.com/watch?v=uUj7tt3eSOg&t=6s', steps: 'Robek kertas, rendam 1 hari, blender dengan air, cetak di screen, jemur. Hasil: kertas seni.' },
+                { title: 'Organizer Kardus', tutorial: 'https://www.youtube.com/watch?v=yJKA6Rb62eI', steps: 'Potong kardus bentuk kotak, lapisi dengan kertas kado atau koran bekas. Jadikan rak meja.' },
+                { title: 'Tempat Pensil Koran', tutorial: 'https://www.youtube.com/watch?v=--jaFz8e-3g', steps: 'Gulung koran membentuk silinder, rangkai dan rekatkan menjadi tempat pensil. Bisa dipernis agar kokoh.' }
+            ],
+            tips: 'Kertas berminyak dan kertas berlapis plastik atau foil tidak bisa didaur ulang, masukkan ke sampah residu. Hati-hati dengan tepi kertas dan kardus yang bisa melukai tangan.'
+        },
+        {
+            id: 'kaca', category: 'Sampah Kaca', icon: 'fa-glass-cheers', color: 'purple',
+            description: 'Limbah anorganik yang berasal dari bahan kaca dan memiliki potensi untuk digunakan kembali maupun didaur ulang.',
+            karakteristik: [
+                'Bertekstur keras dan relatif rapuh.',
+                'Tidak mudah terurai secara alami.',
+                'Dapat didaur ulang menjadi produk kaca baru.'
+            ],
+            klasifikasi: [
+                { label: 'Anorganik', tone: 'green' },
+                { label: 'Dapat didaur ulang', tone: 'blue' },
+                { label: 'Berisiko melukai', tone: 'orange' }
+            ],
+            dampak: [
+                'Menambah penumpukan limbah jika tidak dikelola.',
+                'Pecahan kaca berpotensi melukai manusia dan hewan.',
+                'Membutuhkan pengelolaan khusus agar dapat dimanfaatkan kembali.'
+            ],
+            penanganan: [
+                'Kosongkan dan bersihkan botol.',
+                'Pisahkan dari jenis sampah lainnya.',
+                'Simpan dalam wadah yang aman.',
+                'Jangan memegang pecahan kaca secara langsung.'
+            ],
+            pengolahan: [
+                'Pengumpulan dan pemilahan.',
+                'Pembersihan kaca.',
+                'Penghancuran menjadi pecahan kecil.',
+                'Peleburan dan pencetakan menjadi produk baru.'
+            ],
+            processing: [
+                { title: 'Vas Bunga', tutorial: 'https://www.youtube.com/watch?v=w91ayV3VYKI', steps: 'Botol kaca bisa dicat dan dijadikan vas bunga atau tempat lilin yang estetik.' },
+                { title: 'Mosaik', tutorial: 'https://www.mosaiikkimyymala.com/en/page/mosaic-lanterns-and-light-bottles', steps: 'Pecahan kaca warna-warni ditata di atas triplek, diisi semen putih. Jadikan meja mosaik. Gunakan sarung tangan karena pecahan kaca tajam.' },
+                { title: 'Tempat Penyimpanan', tutorial: 'https://rri.co.id/pontianak/berita-lain/1539986/7-ide-kreatif-menggunakan-toples-bekas', steps: 'Toples kaca bekas selai bisa dicuci dan dipakai menyimpan bumbu dapur atau alat tulis.' }
+            ],
+            tips: 'Gunakan sarung tangan dan alat pelindung saat menangani kaca. Tidak semua jenis kaca, seperti kaca cermin dan kaca tahan panas, dapat didaur ulang bersama botol kaca biasa.'
+        },
+        {
+            id: 'logam', category: 'Sampah Logam', icon: 'fa-tools', color: 'gray',
+            description: 'Limbah logam yang dapat didaur ulang berulang kali.',
+            karakteristik: [
+                'Keras dan kuat, tetapi bisa penyok atau bertepi tajam.',
+                'Dapat didaur ulang berulang kali tanpa banyak kehilangan kualitas.',
+                'Logam besi dapat berkarat jika lembap.'
+            ],
+            klasifikasi: [
+                { label: 'Anorganik', tone: 'green' },
+                { label: 'Dapat didaur ulang', tone: 'blue' },
+                { label: 'Berisiko melukai', tone: 'orange' }
+            ],
+            dampak: [
+                'Tidak terurai dan menumpuk jika dibuang sembarangan.',
+                'Tepi tajam dan karat dapat melukai manusia dan hewan.',
+                'Membuat logam baru dari bahan tambang lebih boros energi daripada mendaur ulang.'
+            ],
+            penanganan: [
+                'Kosongkan dan bilas jika bekas makanan atau minuman.',
+                'Pipihkan kaleng dan lipat tepi yang tajam ke dalam.',
+                'Pisahkan dari sampah lain.',
+                'Simpan di tempat kering lalu setor ke pengepul.'
+            ],
+            pengolahan: [
+                'Pengumpulan oleh pengepul dan pemilahan jenis logam.',
+                'Pencacahan atau pemadatan.',
+                'Peleburan dan pencetakan menjadi produk baru.'
+            ],
+            processing: [
+                { title: 'Lampion Kaleng', tutorial: 'https://ragamkerajinantangan.blogspot.com/2016/05/cara-membuat-lampu-hias-dari-kaleng-bekas.html', steps: 'Beri pola lubang pada kaleng, cat semprot, masukkan lilin LED. Jadi dekorasi taman.' },
+                { title: 'Pot Mini', tutorial: 'https://bssasnida.wordpress.com/2018/04/05/diy-cara-membuat-pot-bunga-dari-kaleng-bekas/', steps: 'Kaleng susu/sarden bisa dicat dan dijadikan pot yang lucu.' },
+                { title: 'Tempat Pensil Kaleng', tutorial: 'https://repository.bbg.ac.id/bitstream/1854/1/Prakarya-Kerajinan-BG-KLS-VIII.pdf#page=289', steps: 'Bersihkan kaleng, haluskan tepinya, lalu hias bagian luarnya untuk dijadikan tempat pensil.' }
+            ],
+            tips: 'Gunakan sarung tangan saat memegang kaleng yang penyok atau bertepi tajam. Jangan menekan atau membakar kaleng aerosol, karena bisa meledak.'
+        },
+        {
+            id: 'residu', category: 'Sampah Residu', icon: 'fa-dumpster', color: 'red',
+            description: 'Sampah yang sulit atau tidak bisa didaur ulang, seperti kemasan kotor atau campuran beberapa bahan.',
+            karakteristik: [
+                'Terdiri dari campuran bahan yang sulit dipisahkan.',
+                'Sering kotor, berminyak, atau berupa kemasan berlapis.',
+                'Tidak ekonomis untuk didaur ulang.'
+            ],
+            klasifikasi: [
+                { label: 'Residu', tone: 'gray' },
+                { label: 'Tidak dapat didaur ulang', tone: 'red' },
+                { label: 'Berakhir di TPA', tone: 'orange' }
+            ],
+            dampak: [
+                'Langsung menambah beban TPA.',
+                'Sulit terurai sehingga bertahan lama di lingkungan.',
+                'Menimbulkan bau dan mengundang hama jika basah dan tidak dibungkus.'
+            ],
+            penanganan: [
+                'Periksa dulu apakah ada bagian yang masih bisa dipisah dan didaur ulang.',
+                'Bungkus rapat agar tidak berserakan.',
+                'Buang ke tempat sampah residu.',
+                'Jangan dibakar.'
+            ],
+            pengolahan: [
+                'Pengumpulan dan pengangkutan oleh petugas kebersihan.',
+                'Penimbunan terkendali di TPA.',
+                'Pengolahan termal pada fasilitas tertentu, bila tersedia.'
+            ],
+            processing: [
+                { title: 'Pisahkan Dulu', tutorial: 'https://banksampahjakarta.org/cara-memilah-sampah/', steps: 'Cek apakah ada bagian yang masih bisa dipisah dan didaur ulang (misalnya tutup botol, kertas, atau logam).' },
+                { title: 'Kurangi dari Sumbernya', tutorial: 'https://www.youtube.com/watch?v=x2xhAQIodN0', steps: 'Kurangi barang sekali pakai dan pilih kemasan yang bisa dipakai ulang agar sampah residu berkurang.' },
+                { title: 'Buang dengan Benar', tutorial: 'https://www.ubungkaja.denpasarkota.go.id/public/uploads/download/download_250408100825_pedoman-teknis-pengelolaan-sampah.pdf#page=7', steps: 'Masukkan ke tempat sampah residu dan bungkus rapat supaya tidak berserakan.' }
+            ],
+            tips: 'Cara terbaik mengurangi residu adalah mengurangi barang sekali pakai dan memilih kemasan yang bisa dipakai ulang. Jangan membakar sampah di pekarangan karena asapnya berbahaya bagi kesehatan.'
+        },
+        {
+            id: 'baterai', category: 'Sampah Baterai (B3)', icon: 'fa-battery-full', color: 'red',
+            description: 'Limbah berbahaya yang mengandung logam berat dan bahan kimia, tidak boleh dicampur dengan sampah biasa.',
+            karakteristik: [
+                'Mengandung logam dan bahan kimia berbahaya.',
+                'Dapat bocor, panas, bahkan terbakar jika rusak atau tertekan.',
+                'Sebagian jenis dapat diisi ulang dan dipakai berkali-kali.'
+            ],
+            klasifikasi: [
+                { label: 'B3 (berbahaya)', tone: 'red' },
+                { label: 'Jangan dicampur', tone: 'orange' },
+                { label: 'Diolah di fasilitas khusus', tone: 'blue' }
+            ],
+            dampak: [
+                'Bahan kimia dapat mencemari tanah dan air tanah.',
+                'Membahayakan kesehatan manusia dan hewan.',
+                'Berisiko memicu kebakaran di tempat sampah atau truk pengangkut.'
+            ],
+            penanganan: [
+                'Jangan dibuang ke tempat sampah biasa.',
+                'Jangan dibongkar, dibakar, atau ditekan.',
+                'Simpan dalam wadah kering yang bukan dari logam.',
+                'Serahkan ke dropbox limbah elektronik/B3 atau bank sampah yang menerimanya.'
+            ],
+            pengolahan: [
+                'Pengumpulan di titik khusus.',
+                'Pengangkutan oleh pihak yang berizin.',
+                'Pemrosesan di fasilitas khusus untuk memulihkan logamnya.'
+            ],
+            processing: [
+                { title: 'Jangan Dibuang Sembarangan', tutorial: 'https://dlh.bulelengkab.go.id/informasi/detail/artikel/12_limbah-baterai-berbahaya-jangan-buang-sembarang', steps: 'Jangan dibakar, dibongkar, atau dibuang ke tempat sampah biasa. Baterai yang rusak bisa bocor, bahkan terbakar.' },
+                { title: 'Setor ke Titik Pengumpulan', tutorial: 'https://www.jakarta.go.id/e-waste', steps: 'Kumpulkan dalam wadah kering, lalu serahkan ke dropbox limbah elektronik/B3 atau bank sampah yang menerimanya.' },
+                { title: 'Pilih Baterai Isi Ulang', tutorial: 'https://www.panasonic.com/id/consumer/battery/rechargeable-battery-learn/article/eneloop-faq.html', steps: 'Mengganti ke baterai isi ulang mengurangi jumlah limbah baterai dari rumahmu.' }
+            ],
+            tips: 'Baterai yang menggembung, bocor, atau terasa panas jangan disentuh langsung. Gunakan sarung tangan, taruh di wadah kering yang bukan dari logam, jauhkan dari api, dan cuci tangan setelahnya.'
+        },
+        {
+            id: 'pakaian', category: 'Sampah Pakaian & Tekstil', icon: 'fa-tshirt', color: 'purple',
+            description: 'Pakaian dan kain bekas yang sering masih bisa dipakai atau diolah kembali.',
+            karakteristik: [
+                'Terbuat dari serat alami (katun, wol) atau sintetis (poliester).',
+                'Serat sintetis sulit terurai secara alami.',
+                'Banyak yang masih layak pakai meski sudah tidak dipakai pemiliknya.'
+            ],
+            klasifikasi: [
+                { label: 'Tekstil', tone: 'green' },
+                { label: 'Dapat dipakai ulang', tone: 'blue' },
+                { label: 'Sebagian sulit terurai', tone: 'orange' }
+            ],
+            dampak: [
+                'Menumpuk di TPA jika dibuang begitu saja.',
+                'Serat sintetis dapat melepas mikroplastik ke lingkungan.',
+                'Pembuatan pakaian baru membutuhkan banyak air dan energi.'
+            ],
+            penanganan: [
+                'Pisahkan pakaian yang masih layak dari yang sudah rusak.',
+                'Cuci bersih dan keringkan.',
+                'Simpan di tempat kering agar tidak berjamur.',
+                'Donasikan atau serahkan ke tempat pengumpulan tekstil.'
+            ],
+            pengolahan: [
+                'Pemilahan menurut kondisi dan jenis bahan.',
+                'Pemakaian ulang lewat donasi atau thrift.',
+                'Pengolahan kain rusak menjadi lap atau kerajinan.'
+            ],
+            processing: [
+                { title: 'Donasi atau Jual Bekas', tutorial: 'https://dlh.ponorogo.go.id/tips-knowledge/tips-memilah-sampah-rumah-tangga-sampah-domestik/', steps: 'Pakaian yang masih layak bisa disumbangkan atau dijual lewat thrift shop.' },
+                { title: 'Kain Lap & Keset', tutorial: 'https://www.youtube.com/watch?v=GOEkp1aPIRo', steps: 'Gunting kain yang rusak menjadi lap, atau kepang menjadi keset warna-warni.' },
+                { title: 'Tas Kain', tutorial: 'https://www.youtube.com/watch?v=7hXmMFaBmgw', steps: 'Kaus bekas bisa dijahit menjadi tas belanja yang bisa dipakai berulang.' }
+            ],
+            tips: 'Pakaian yang basah atau berjamur tidak layak didonasikan. Jadikan kain lap atau serahkan ke tempat pengolahan tekstil.'
+        }
+    ];
+
+    // ===================== RENDER FUNCTIONS =====================
+    function renderNav(items) {
+        return items.map(i => `
+            <li>
+                <a href="${i.href}" class="flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-medium text-gray-300 hover:text-emerald-400 hover:bg-emerald-950 transition">
+                    <i class="fas ${i.icon}"></i>
+                    <span class="hidden sm:inline">${i.label}</span>
+                </a>
+            </li>
+        `).join('');
+    }
+
+    // Daftar tiga tebakan teratas dengan bilah persentase
+    function renderTop3(top3) {
+        const rows = top3.map(t => {
+            const persen = (t.prob * 100).toFixed(1);
+            return `
+                <div class="flex items-center gap-2 text-sm my-1.5">
+                    <span class="w-24 text-gray-600 truncate">${t.nama}</span>
+                    <div class="flex-1 bg-gray-100 rounded-full h-2.5 overflow-hidden">
+                        <div class="h-full bg-emerald-500" style="width:${persen}%"></div>
+                    </div>
+                    <span class="w-14 text-right text-gray-500">${persen}%</span>
+                </div>`;
+        }).join('');
+        return `<div class="mt-4"><p class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Tingkat keyakinan AI</p>${rows}</div>`;
+    }
+
+    function renderResult(waste, data, photoUrl) {
+        const colorMap = {
+            emerald: 'text-emerald-600 bg-emerald-100',
+            blue: 'text-blue-600 bg-blue-100',
+            yellow: 'text-yellow-600 bg-yellow-100',
+            purple: 'text-purple-600 bg-purple-100',
+            gray: 'text-gray-600 bg-gray-100',
+            red: 'text-red-600 bg-red-100'
+        };
+        const toneMap = {
+            green:  'bg-emerald-950 text-emerald-400 border-emerald-800',
+            blue:   'bg-blue-950 text-blue-400 border-blue-800',
+            orange: 'bg-orange-950 text-orange-400 border-orange-800',
+            red:    'bg-red-950 text-red-400 border-red-800',
+            gray:   'bg-gray-800 text-gray-300 border-gray-700'
+        };
+        const colorClass = colorMap[waste.color] || 'text-emerald-600 bg-emerald-100';
+
+        const list = items => '<ul class="list-disc ml-5 space-y-1 text-sm text-gray-300">' +
+            items.map(i => '<li>' + i + '</li>').join('') + '</ul>';
+        const section = (no, judul, isi) =>
+            '<div class="mt-5"><h4 class="font-semibold text-white text-sm mb-2">' + no + '. ' + judul + '</h4>' + isi + '</div>';
+
+        let content = `
+            ${photoUrl ? `<img src="${photoUrl}" alt="Foto yang dianalisis" class="w-full max-h-56 object-cover rounded-xl mb-4">` : ''}
+            <div class="flex items-start gap-4">
+                <div class="w-14 h-14 ${colorClass} rounded-full flex items-center justify-center flex-shrink-0">
+                    <i class="fas ${waste.icon} text-2xl"></i>
+                </div>
+                <div>
+                    <h3 class="text-xl font-bold text-white">${waste.category}</h3>
+                    <p class="text-gray-300 mt-1 text-sm">${waste.description}</p>
+                </div>
+            </div>
+        `;
+
+        if (waste.karakteristik) content += section(1, 'Karakteristik Sampah', list(waste.karakteristik));
+        if (waste.klasifikasi) {
+            const badges = waste.klasifikasi.map(k =>
+                '<span class="inline-block text-xs font-medium px-2.5 py-0.5 rounded-full border ' +
+                (toneMap[k.tone] || toneMap.gray) + '">' + k.label + '</span>').join(' ');
+            content += section(2, 'Klasifikasi Sampah', '<div class="flex flex-wrap gap-2">' + badges + '</div>');
+        }
+        if (waste.dampak) content += section(3, 'Dampak terhadap Lingkungan', list(waste.dampak));
+        if (waste.penanganan) content += section(4, 'Cara Penanganan', list(waste.penanganan));
+        if (waste.pengolahan) content += section(5, 'Cara Pengolahan', list(waste.pengolahan));
+
+        // Ide kreatif hanya berupa teks dan tautan tutorial; foto tidak dirender di bagian ini.
+        let procHtml = '<div class="mt-5"><h4 class="font-semibold text-white text-sm mb-3">6. Cara Pengolahan Kreatif</h4><div class="grid grid-cols-1 sm:grid-cols-2 gap-3">';
+        waste.processing.forEach(p => {
+            procHtml += `
+                <div class="bg-emerald-950/60 rounded-lg p-4 border border-emerald-900">
+                    <h5 class="font-medium text-emerald-300 flex items-center gap-2">
+                        <i class="fas fa-lightbulb text-yellow-500 text-sm"></i> ${p.title}
+                    </h5>
+                    <p class="text-sm text-gray-300 mt-1">${p.steps}</p>
+                    <a href="${p.tutorial}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 mt-3 text-sm font-medium text-emerald-300 underline hover:text-emerald-200">
+                        <i class="fas fa-external-link-alt text-xs"></i> Lihat tutorial / panduan
+                    </a>
+                </div>`;
+        });
+        procHtml += '</div></div>';
+
+        if (waste.tips) {
+            procHtml += section(7, 'Tips Keselamatan',
+                '<p class="text-sm text-gray-300 flex gap-2"><i class="fas fa-exclamation-triangle text-amber-500 mt-0.5"></i><span>' + waste.tips + '</span></p>');
+        }
+        return { content: content, processing: procHtml };
+    }
+
+    // Tampilan jika model tidak yakin
+    function renderUnsure(data, photoUrl) {
+        const content = `
+            ${photoUrl ? `<img src="${photoUrl}" alt="Foto yang dianalisis" class="w-full max-h-56 object-cover rounded-xl mb-4">` : ''}
+            <div class="flex items-start gap-4">
+                <div class="w-14 h-14 text-amber-600 bg-amber-100 rounded-full flex items-center justify-center flex-shrink-0">
+                    <i class="fas fa-question text-2xl"></i>
+                </div>
+                <div>
+                    <h3 class="text-xl font-bold text-gray-800">AI belum yakin</h3>
+                    <p class="text-gray-600 mt-1 text-sm">${data.saran}</p>
+                </div>
+            </div>
+            ${renderTop3(data.top3)}
+        `;
+        const tips = `
+            <div class="bg-amber-50 rounded-lg p-4 border border-amber-100 text-sm text-gray-600">
+                <p class="font-medium text-amber-700 mb-1"><i class="fas fa-lightbulb mr-1"></i> Tips agar hasil lebih akurat</p>
+                <ul class="list-disc ml-5 space-y-1">
+                    <li>Foto satu jenis sampah saja dalam satu gambar.</li>
+                    <li>Dekatkan kamera dan pastikan cahaya cukup terang.</li>
+                    <li>Gunakan latar yang polos jika memungkinkan.</li>
+                </ul>
+            </div>`;
+        return { content: content, processing: tips };
+    }
+
+    // ===================== NAVIGASI =====================
+    document.addEventListener('click', function(e) {
+        const link = e.target.closest("a[href^='#']");
+        if (!link) return;
+        e.preventDefault();
+        const targetEl = document.querySelector(link.getAttribute('href'));
+        if (targetEl) targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+
+    // ===================== ELEMEN =====================
+    const video = document.getElementById('camera-feed');
+    const placeholder = document.getElementById('camera-placeholder');
+    const scanlineOverlay = document.getElementById('scanline-overlay');
+    const btnCamera = document.getElementById('btn-camera');
+    const btnCameraText = document.getElementById('btn-camera-text');
+    const btnCameraIcon = document.getElementById('btn-camera-icon');
+    const btnUpload = document.getElementById('btn-upload');
+    const fileInput = document.getElementById('file-input');
+    const captureStatus = document.getElementById('capture-status');
+    const resultSection = document.getElementById('result-section');
+    const resultContent = document.getElementById('result-content');
+    const resultProcessing = document.getElementById('result-processing');
+    const btnRescan = document.getElementById('btn-rescan');
+    const demoBanner = document.getElementById('demo-banner');
+
+    let stream = null;
+    let cameraActive = false;
+    let busy = false;
+
+    const STATUS_IDLE = '<i class="fas fa-info-circle mr-1"></i> Arahkan kamera ke sampah, lalu ambil foto';
+
+    // Cek apakah server berjalan dalam mode demo
+    fetch(API_BASE + '/status')
+        .then(r => r.json())
+        .then(s => { if (s.demo_mode) demoBanner.classList.remove('hidden'); })
+        .catch(function() { /* abaikan; kesalahan akan terlihat saat memindai */ });
+
+    // ===================== KAMERA =====================
+    function setCameraButton(text, icon) {
+    btnCameraText.textContent = text;
+    btnCameraIcon.className = 'fas ' + icon;
+}
+
+function startCamera() {
+    if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) {
+        captureStatus.innerHTML = '<i class="fas fa-exclamation-triangle text-red-500 mr-1"></i> Browser tidak mendukung kamera. Silahkan upload foto dari galeri.';
+        return;
+    }
+    btnCamera.disabled = true;
+    navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false
+    })
+    .then(function(s) {
+        stream = s;
+        video.srcObject = s;
+        video.play();
+        cameraActive = true;
+        placeholder.classList.add('hidden');
+        scanlineOverlay.classList.remove('hidden');
+        setCameraButton('Ambil Foto', 'fa-camera');
+        captureStatus.innerHTML = '<i class="fas fa-check-circle text-emerald-500 mr-1"></i> Kamera aktif,tekan "Ambil Foto"!';
+    })
+    .catch(function(err) {
+        captureStatus.innerHTML = '<i class="fas fa-exclamation-triangle text-red-500 mr-1"></i> Gagal akses kamera: ' + err.message + '. Silahkan "Pilih dari Galeri".';
+    })
+    .finally(function() {
+        btnCamera.disabled = busy;
+    });
+}
+
+function stopCamera() {
+    if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+        stream = null;
+    }
+    video.srcObject = null;
+    cameraActive = false;
+    placeholder.classList.remove('hidden');
+    scanlineOverlay.classList.add('hidden');
+    setCameraButton('Aktifkan Kamera', 'fa-camera-retro');
+    captureStatus.innerHTML = STATUS_IDLE;
+}
+
+function takePhoto() {
+    if (!video.videoWidth) {
+        captureStatus.innerHTML = '<i class="fas fa-exclamation-triangle text-red-500 mr-1"></i> Kamera belum siap, tunggu sebentar lalu coba lagi.';
+        return;
+    }
+    // Ambil gambar dari video DULU, baru matikan kamera
+    const maxW = 800;
+    const scale = Math.min(1, maxW / video.videoWidth);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    stopCamera();   // hapus baris ini jika ingin kamera tetap menyala setelah foto diambil
+
+    canvas.toBlob(function(blob) {
+        if (!blob) {
+            captureStatus.innerHTML = '<i class="fas fa-exclamation-triangle text-red-500 mr-1"></i> Gagal mengambil foto, coba lagi.';
+            return;
+        }
+        analyze(blob, URL.createObjectURL(blob));
+    }, 'image/jpeg', 0.9);
+}
+
+// Satu tombol: aktifkan kamera -> ambil foto
+btnCamera.addEventListener('click', function() {
+    if (busy) return;
+    cameraActive ? takePhoto() : startCamera();
+});
+
+    // ===================== KIRIM KE MODEL =====================
+    function setBusy(state) {
+    busy = state;
+    btnCamera.disabled = state;
+    btnUpload.disabled = state;
+    if (state) {
+        setCameraButton('Menganalisis...', 'fa-spinner fa-spin');
+    } else if (cameraActive) {
+        setCameraButton('Ambil Foto', 'fa-camera');
+    } else {
+        setCameraButton('Aktifkan Kamera', 'fa-camera-retro');
+    }
+}
+
+    async function analyze(blob, photoUrl) {
+        if (busy) return;
+        setBusy(true);
+        captureStatus.innerHTML = '<i class="fas fa-spinner fa-spin text-emerald-500 mr-1"></i> Sedang menganalisa foto...';
+
+        try {
+            const fd = new FormData();
+            fd.append('file', blob, 'sampah.jpg');
+            const res = await fetch(API_BASE + '/predict', { method: 'POST', body: fd });
+            let data = null;
+            try { data = await res.json(); } catch (_) {}
+            if (!res.ok) throw new Error((data && data.detail) || 'Server mengembalikan kesalahan (' + res.status + ').');
+
+            let out, status;
+            const best = data.top3[0];
+            const waste = wasteDatabase.find(w => w.id === LABEL_TO_ID[best.label.toLowerCase()]);
+
+            out = renderResult(waste, data, photoUrl);
+            status = '<i class="fas fa-check-circle text-emerald-500 mr-1"></i> Terdeteksi: ' + waste.category;
+
+            resultContent.innerHTML = out.content;
+            resultProcessing.innerHTML = out.processing;
+            resultSection.classList.remove('hidden');
+            resultSection.classList.remove('result-enter');
+            void resultSection.offsetWidth; // ulang animasi
+            resultSection.classList.add('result-enter');
+            captureStatus.innerHTML = status;
+
+            setTimeout(function() {
+                resultSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 100);
+        } catch (err) {
+            const pesan = (err instanceof TypeError)
+                ? 'Tidak bisa terhubung ke server. Periksa koneksi internet lalu coba lagi.'
+                : err.message;
+            captureStatus.innerHTML = '<i class="fas fa-exclamation-triangle text-red-500 mr-1"></i> ' + pesan;
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    // Pilih dari galeri
+    btnUpload.addEventListener('click', function() { fileInput.click(); });
+    fileInput.addEventListener('change', function() {
+        const f = fileInput.files[0];
+        fileInput.value = '';
+        if (!f) return;
+        if (!f.type.startsWith('image/')) {
+            captureStatus.innerHTML = '<i class="fas fa-exclamation-triangle text-red-500 mr-1"></i> File harus berupa gambar.';
+            return;
+        }
+        analyze(f, URL.createObjectURL(f));
+    });
+
+    // Scan lagi
+    btnRescan.addEventListener('click', function() {
+        resultSection.classList.add('hidden');
+        resultContent.innerHTML = '';
+        resultProcessing.innerHTML = '';
+        captureStatus.innerHTML = cameraActive
+            ? '<i class="fas fa-check-circle text-emerald-500 mr-1"></i> Kamera aktif â€” ambil foto sampah!'
+            : STATUS_IDLE;
+        document.getElementById('scan').scrollIntoView({ behavior: 'smooth' });
+    });
+
+    window.addEventListener('beforeunload', function() {
+        if (stream) stream.getTracks().forEach(track => track.stop());
+    });
+
+})();
+</script>
+<script>
+    (function () {
+        'use strict';
+        const layer = document.getElementById('bg-pola');
+        if (!layer) return;
+    
+        // Ikon (viewBox 64x64): botol, kaleng, daun, simbol daur ulang
+        const ICONS = [
+            '<path d="M26 6h12v10l6 10v30a4 4 0 0 1-4 4H24a4 4 0 0 1-4-4V26l6-10z"/><path d="M20 36h24M20 48h24"/>',
+            '<rect x="16" y="12" width="32" height="42" rx="5"/><path d="M16 22h32M16 44h32M27 12V8h10v4"/>',
+            '<path d="M10 54c0-26 16-42 44-44-2 26-16 44-44 44z"/><path d="M10 54l26-26"/>',
+            '<path d="M37 18l12 21M49 39l-1-10M49 39l-9 3"/><path d="M46 50H20M20 50l8-5M20 50l8 5"/><path d="M15 39l12-21M27 18l1 10M27 18l-9 3"/>'
+        ];
+    
+        const JUMLAH_DESKTOP = 55;   // jumlah ikon di layar lebar
+        const JUMLAH_HP = 35;         // jumlah ikon di layar kecil
+        const KECEPATAN = 1;         // 0 = diam, 1 = normal, 2 = lebih cepat bergeser
+        const PAD = 90;              // area di luar layar tempat ikon "berputar"
+    
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const rand = (a, b) => a + Math.random() * (b - a);
+    
+        let items = [];
+        let period = 0;
+        let ticking = false;
+    
+        function build() {
+            layer.innerHTML = '';
+            items = [];
+            const W = window.innerWidth, H = window.innerHeight;
+            period = H + PAD * 2;
+            const jumlah = W < 640 ? JUMLAH_HP : JUMLAH_DESKTOP;
+            const jarakMin = Math.min(W, period) * 0.1;
+    
+            // Sebar titik acak dengan jarak minimum agar tidak menumpuk
+            const titik = [];
+            let coba = 0;
+            while (titik.length < jumlah && coba < 600) {
+                coba++;
+                const p = { x: Math.random() * W, y: Math.random() * period };
+                if (titik.every(q => Math.hypot(p.x - q.x, p.y - q.y) > jarakMin)) titik.push(p);
+            }
+    
+            titik.forEach(function (p) {
+                const size = rand(38, 78);
+                const el = document.createElement('div');
+                el.style.cssText = 'position:absolute;left:0;top:0;will-change:transform;';
+                el.innerHTML =
+                    '<svg width="' + size + '" height="' + size + '" viewBox="0 0 64 64" fill="none" ' +
+                    'stroke="#10b981" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" ' +
+                    'style="opacity:' + rand(0.14, 0.3).toFixed(2) + '">' +
+                    ICONS[Math.floor(Math.random() * ICONS.length)] + '</svg>';
+                layer.appendChild(el);
+                items.push({
+                    el: el,
+                    x: p.x - size / 2,
+                    base: p.y,
+                    rot: rand(-35, 35),
+                    speed: (0.15 + (size - 38) / 40 * 0.4) * KECEPATAN  // ikon besar bergeser lebih cepat
+                });
+            });
+            update();
+        }
+    
+        function update() {
+            ticking = false;
+            const sy = reduceMotion ? 0 : window.scrollY;
+            items.forEach(function (it) {
+                let y = (it.base - sy * it.speed) % period;
+                if (y < 0) y += period;
+                y -= PAD;
+                it.el.style.transform = 'translate3d(' + it.x + 'px,' + y + 'px,0) rotate(' + it.rot + 'deg)';
+            });
+        }
+    
+        window.addEventListener('scroll', function () {
+            if (!ticking) { ticking = true; requestAnimationFrame(update); }
+        }, { passive: true });
+    
+        let t;
+        window.addEventListener('resize', function () {
+            clearTimeout(t);
+            t = setTimeout(build, 200);
+        });
+    
+        build();
+    })();
+    </script>
+<script>
+    (function () {
+        'use strict';
+    
+        var FOLDER = 'Sdg/';   // folder berisi 2.png, 3.png, 11.png, ...
+        var EXT = '.png';
+    
+        var SDG = {
+            3:  { judul: 'Kehidupan Sehat dan Sejahtera', warna: '#4C9F38' },
+            4:  { judul: 'Pendidikan Berkualitas', warna: '#C5192D' },
+            11: { judul: 'Kota dan Permukiman yang Berkelanjutan', warna: '#FD9D24' },
+            12: { judul: 'Konsumsi dan Produksi yang Bertanggung Jawab', warna: '#BF8B2E' },
+            13: { judul: 'Penanganan Perubahan Iklim', warna: '#3F7E44' },
+            14: { judul: 'Ekosistem Lautan', warna: '#0A97D9' },
+            15: { judul: 'Ekosistem Daratan', warna: '#56C02B' }
+        };
+    
+        function badge(n, besar) {
+            var d = SDG[n];
+            if (!d) return null;
+            var ukuran = besar ? 72 : 60;
+            var wrap = document.createElement('div');
+            wrap.style.cssText = 'width:' + ukuran + 'px;height:' + ukuran + 'px;flex-shrink:0;border-radius:6px;overflow:hidden;';
+            wrap.title = 'TPB ' + n + ': ' + d.judul;
+    
+            var img = document.createElement('img');
+            img.src = FOLDER + n + EXT;
+            img.alt = 'TPB ' + n + ': ' + d.judul;
+            img.loading = 'lazy';
+            img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
+    
+            // Pengganti sementara jika file ikon resmi belum ada di folder sdg/
+            img.onerror = function () {
+                wrap.innerHTML = '';
+                wrap.style.background = d.warna;
+                wrap.style.display = 'flex';
+                wrap.style.flexDirection = 'column';
+                wrap.style.alignItems = 'center';
+                wrap.style.justifyContent = 'center';
+                wrap.style.color = '#fff';
+                wrap.style.textAlign = 'center';
+                var angka = document.createElement('span');
+                angka.textContent = n;
+                angka.style.cssText = 'font-size:22px;font-weight:800;line-height:1;';
+                var label = document.createElement('span');
+                label.textContent = 'TPB';
+                label.style.cssText = 'font-size:9px;margin-top:2px;opacity:.9;';
+                wrap.appendChild(angka);
+                wrap.appendChild(label);
+            };
+    
+            wrap.appendChild(img);
+            return wrap;
+        }
+    
+        document.querySelectorAll('[data-sdg]').forEach(function (el) {
+            var besar = el.classList.contains('flex-wrap');   // baris ringkasan di atas dibuat lebih besar
+            el.getAttribute('data-sdg').split(',').forEach(function (s) {
+                var b = badge(parseInt(s, 10), besar);
+                if (b) el.appendChild(b);
+            });
+        });
+    })();
+    </script>    
+</body>
+</html>
